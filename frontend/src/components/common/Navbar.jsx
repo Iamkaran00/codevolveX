@@ -109,10 +109,6 @@ function Palette({ open, onClose, items }) {
               className="pointer-events-none absolute inset-0 opacity-[0.06] mix-blend-overlay"
               style={{ backgroundImage: GRAIN }}
             />
-            <div
-              aria-hidden
-              className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-[#ffb454]/[0.08] blur-3xl"
-            />
 
             {/* prompt */}
             <div className="relative flex items-center gap-3 border-b border-white/[0.07] px-6 py-5">
@@ -122,7 +118,7 @@ function Palette({ open, onClose, items }) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={onKeyDown}
-                placeholder="jump to a page..."
+                placeholder="what do you want for christmas?"
                 aria-label="Jump to a page"
                 autoComplete="off"
                 spellCheck={false}
@@ -137,7 +133,7 @@ function Palette({ open, onClose, items }) {
             <ul className="relative max-h-[50vh] overflow-y-auto p-2" role="listbox">
               {filtered.length === 0 && (
                 <li className={`px-5 py-10 text-center text-sm text-zinc-500 ${mono}`}>
-                  command not found: {query}
+                  "{query}" is on the naughty list. try something else.
                 </li>
               )}
 
@@ -199,7 +195,7 @@ function Palette({ open, onClose, items }) {
               <span className={`flex items-center gap-2 text-[11px] text-zinc-600 ${mono}`}>
                 <Kbd>↵</Kbd> open
               </span>
-              <span className={`ml-auto text-[11px] text-zinc-700 ${mono}`}>codevolveX</span>
+              <span className={`ml-auto text-[11px] text-zinc-700 ${mono}`}>made by elves, reviewed by nobody</span>
             </div>
           </motion.div>
         </motion.div>
@@ -217,45 +213,35 @@ function Palette({ open, onClose, items }) {
 /* ------------------------------------------------------------------ */
 
 function Pill({ compact, progress, className = "", children }) {
-  const ref = useRef(null);
-
-  // amber light that follows the cursor across the pill
-  const onMove = (e) => {
-    const el = ref.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    el.style.setProperty("--mx", `${e.clientX - r.left}px`);
-    el.style.setProperty("--my", `${e.clientY - r.top}px`);
-  };
-
   return (
     <div
-      ref={ref}
-      onMouseMove={onMove}
-      className={`pointer-events-auto group relative flex items-center rounded-full border backdrop-blur-xl transition-all duration-700 ease-in-out ${
-        compact
-          ? "h-14 border-white/[0.12] bg-[#16140f]/90 shadow-[0_18px_40px_-16px_rgba(0,0,0,0.9)]"
-          : "h-16 border-white/10 bg-[#16140f]/70 shadow-[0_20px_40px_-20px_rgba(0,0,0,0.8)]"
+      className={`pointer-events-auto relative flex items-center rounded-full border backdrop-blur-xl transition-all duration-700 ease-in-out ${
+        compact ? "h-14 border-white/[0.12] bg-[#16140f]/95" : "h-16 border-white/10 bg-[#16140f]/85"
       } ${className}`}
     >
-      {/* clipped decoration layer */}
       <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-full">
         <div
           className="absolute inset-0 opacity-[0.05] mix-blend-overlay"
           style={{ backgroundImage: GRAIN }}
         />
-        <div
-          className="absolute inset-0 opacity-0 transition-opacity duration-500 group-hover:opacity-100"
-          style={{
-            background:
-              "radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), rgba(255,180,84,0.10), transparent 70%)",
-          }}
-        />
         <motion.span
           style={{ scaleX: progress }}
-          className="absolute bottom-0 left-0 h-[2px] w-full origin-left bg-gradient-to-r from-[#ff8a3d] to-[#ffb454]"
+          className="absolute bottom-0 left-0 h-[2px] w-full origin-left bg-[#a83a31]"
         />
       </div>
+
+      {/* snow settled on top */}
+      <svg
+        aria-hidden
+        viewBox="0 0 300 20"
+        preserveAspectRatio="none"
+        className="pointer-events-none absolute -top-[4px] left-7 h-[13px] w-[calc(100%-3.5rem)]"
+      >
+        <path
+          d="M2 9 C10 1 40 1 70 3 C110 0 150 5 190 2 C230 0 285 0 298 9 C300 13 294 13 288 10 C270 8 258 8 246 10 C241 19 231 19 227 10 C190 7 150 11 116 8 C111 17 102 17 98 8 C70 7 45 11 28 8 C24 14 16 14 13 9 C8 12 0 14 2 9Z"
+          fill="#f3ece0"
+        />
+      </svg>
 
       {children}
     </div>
@@ -396,7 +382,19 @@ export const Navbar = () => {
             >
               
               <span className={`text-xl font-semibold tracking-tight text-[#f3ece0] ${display}`}>
-                codevolve<span className="text-[#ffb454]">X</span>
+                codevolve
+                <span className="relative inline-block text-[#ffb454]">
+                  X
+                  <svg
+                    aria-hidden
+                    viewBox="0 0 40 32"
+                    className="pointer-events-none absolute -right-[11px] -top-[9px] h-[19px] w-[24px] origin-bottom-left rotate-12 transition-transform duration-500 group-hover/brand:rotate-[30deg]"
+                  >
+                    <path d="M5 25 C6 8 20 -1 36 10 C28 10 27 16 28 25Z" fill="#a83a31" />
+                    <circle cx="35" cy="12" r="4.5" fill="#f3ece0" />
+                    <rect x="1" y="21" width="32" height="9" rx="4.5" fill="#f3ece0" />
+                  </svg>
+                </span>
               </span>
             </Link>
 
@@ -422,7 +420,7 @@ export const Navbar = () => {
                             transition={{ type: "spring", stiffness: 380, damping: 32 }}
                             className="absolute inset-0 rounded-full bg-transparent"
                           >
-                            <span className="absolute bottom-[5px] left-1/2 h-[2px] w-4 -translate-x-1/2 rounded-full bg-[#ffb454] shadow-[0_0_8px_1px_rgba(255,180,84,0.7)]" />
+                            <span className="absolute bottom-[5px] left-1/2 h-[2px] w-4 -translate-x-1/2 rounded-full bg-[#ffb454]" />
                           </motion.span>
                         )}
                         <span
@@ -488,14 +486,12 @@ export const Navbar = () => {
 
             {!user && (
               <div className="relative hidden items-center gap-x-2 md:flex">
-                <Link to="/login">
-                  <button className={btnGhost}>Login</button>
+                <Link to="/login" className={btnGhost}>
+                  Login
                 </Link>
-                <Link to="/signup">
-                  <button className={btnPrimary}>
-                    Get started
-                    <HiArrowRight className="h-3.5 w-3.5 transition-transform duration-500 group-hover:translate-x-0.5" />
-                  </button>
+                <Link to="/signup" className={btnPrimary}>
+                  Get started
+                  <HiArrowRight className="h-3.5 w-3.5 transition-transform duration-500 group-hover:translate-x-0.5" />
                 </Link>
               </div>
             )}
