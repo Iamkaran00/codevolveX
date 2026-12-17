@@ -82,7 +82,7 @@ const HOLD_TICKS = 110; // let the finished scene breathe
 const LOOP = TOTAL + TYPING_TICKS + HOLD_TICKS;
 const TICK = 38; // ms per typed character
 
-const NOTE_ITEMS = ["Project setup", "Socket events", "Chat UI", "Deploy"];
+const NOTE_ITEMS = ["Project setup", "Socket events", "Chat UI", "Avoid relatives"];
 
 const BUILD_CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&display=swap');
@@ -271,14 +271,14 @@ function Phone({ L, n, after }) {
               <Pop key="m1" className="max-w-[80%] self-start">
                 <p className="mb-0.5 pl-1 text-[8.5px] text-zinc-600">maya</p>
                 <p className="rounded-2xl rounded-bl-md bg-white/[0.07] px-3 py-2 text-[11px] leading-snug text-zinc-200">
-                  is the room live yet?
+                  are we live before christmas?
                 </p>
               </Pop>
             )}
             {m2 && (
               <Pop key="m2" className="max-w-[80%] self-end">
                 <p className="rounded-2xl rounded-br-md bg-[#ffb454] px-3 py-2 text-[11px] leading-snug text-[#1d1a16]">
-                  yep. messages are flowing
+                  define "live"
                 </p>
               </Pop>
             )}
@@ -300,7 +300,7 @@ function Phone({ L, n, after }) {
               <Pop key="m3" className="max-w-[80%] self-start">
                 <p className="mb-0.5 pl-1 text-[8.5px] text-zinc-600">maya</p>
                 <p className="rounded-2xl rounded-bl-md bg-white/[0.07] px-3 py-2 text-[11px] leading-snug text-zinc-200">
-                  ship it.
+                  it's dec 18. define it faster.
                 </p>
               </Pop>
             )}
@@ -325,7 +325,7 @@ function Note({ checks }) {
     <div className="relative w-[176px] rounded-[3px] bg-[#f1eadc] px-5 pb-6 pt-7 text-[#1d1a16] shadow-[0_18px_30px_-12px_rgba(0,0,0,0.8)]">
       <span className="absolute -top-3 left-1/2 h-6 w-16 -translate-x-1/2 -rotate-3 bg-[#ffb454]/70" />
       <p className={`text-[24px] leading-none ${HAND}`} style={{ fontWeight: 600 }}>
-        this week:
+        before the 25th:
       </p>
       <ul className="mt-3 space-y-2.5">
         {NOTE_ITEMS.map((t, i) => (
@@ -692,15 +692,21 @@ function BuildStage() {
           className={`pointer-events-none absolute left-3 top-2 -rotate-4 text-[20px] text-zinc-500 ${HAND}`}
           style={{ transform: "rotate(-4deg)" }}
         >
-          psst, drag stuff around
+          drag stuff. HR is on holiday
         </p>
 
         <Layer id="editor" depth={8} rot={-3} z={10} float={5} className="left-0 top-[70px]" {...shared}>
-          <Editor n={n} L={L} />
+          <div className="relative">
+            <SnowCap className="-top-[7px] left-2 h-[22px] w-[344px]" />
+            <Editor n={n} L={L} />
+          </div>
         </Layer>
 
         <Layer id="phone" depth={16} rot={4} z={20} float={7} className="left-[322px] top-[128px]" {...shared}>
-          <Phone L={L} n={n} after={after} />
+          <div className="relative">
+            <SnowCap className="-top-[6px] left-6 h-[18px] w-[152px]" />
+            <Phone L={L} n={n} after={after} />
+          </div>
         </Layer>
 
         <Layer id="note" depth={24} rot={-6} z={30} float={6} className="left-[14px] top-[332px]" {...shared}>
@@ -949,11 +955,276 @@ const Signature = () => {
   );
 };
 
+
+/* ---------- winter layer ---------- */
+
+function Snowfall() {
+  const ref = useRef(null);
+  useEffect(() => {
+    const c = ref.current;
+    const ctx = c?.getContext("2d");
+    if (!ctx) return undefined;
+    const host = c.parentElement;
+    let w = 0, h = 0, raf, visible = true, last = performance.now();
+    const mouse = { x: -999, y: -999 };
+    const puffs = [];
+
+    const resize = () => {
+      const d = Math.min(2, window.devicePixelRatio || 1);
+      w = c.clientWidth;
+      h = c.clientHeight;
+      c.width = w * d;
+      c.height = h * d;
+      ctx.setTransform(d, 0, 0, d, 0, 0);
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(c);
+    const io = new IntersectionObserver(([e]) => {
+      visible = e.isIntersecting;
+    });
+    io.observe(c);
+
+    const flakes = Array.from({ length: window.innerWidth < 640 ? 130 : 280 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      z: Math.random(),
+      p: Math.random() * 6.28,
+      ox: 0,
+      oy: 0,
+    }));
+
+    const move = (e) => {
+      const r = c.getBoundingClientRect();
+      mouse.x = e.clientX - r.left;
+      mouse.y = e.clientY - r.top;
+    };
+    const leave = () => {
+      mouse.x = mouse.y = -999;
+    };
+    const down = (e) => {
+      if (e.target.closest("a, button, .cx-sticker, .cursor-grab")) return;
+      move(e);
+      for (let i = 0; i < 26 && puffs.length < 300; i += 1) {
+        const a = Math.random() * 6.28;
+        const v = 1 + Math.random() * 5;
+        puffs.push({ x: mouse.x, y: mouse.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1.5, r: 1.5 + Math.random() * 3.5, life: 1 });
+      }
+    };
+    host.addEventListener("pointermove", move);
+    host.addEventListener("pointerleave", leave);
+    host.addEventListener("pointerdown", down);
+
+    const loop = (now) => {
+      raf = requestAnimationFrame(loop);
+      const k = Math.min(3, (now - last) / 16.67);
+      last = now;
+      if (!visible || !w || !h) return;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#f3ece0";
+      for (const f of flakes) {
+        f.p += 0.009 * k;
+        f.y += ((0.35 + f.z * 0.95) * k) / h;
+        if (f.y > 1.01) {
+          f.y = -0.01;
+          f.x = Math.random();
+        }
+        let x = f.x * w + Math.sin(f.p) * (8 + f.z * 16);
+        let y = f.y * h;
+        const dx = x + f.ox - mouse.x;
+        const dy = y + f.oy - mouse.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 110 && d > 0.1) {
+          const push = (1 - d / 110) * 4 * k;
+          f.ox += (dx / d) * push;
+          f.oy += (dy / d) * push;
+        }
+        f.ox *= 0.96;
+        f.oy *= 0.96;
+        x += f.ox;
+        y += f.oy;
+        ctx.globalAlpha = 0.2 + f.z * 0.55;
+        ctx.beginPath();
+        ctx.arc(x, y, 0.8 + f.z * 2, 0, 6.29);
+        ctx.fill();
+      }
+      for (let i = puffs.length - 1; i >= 0; i -= 1) {
+        const q = puffs[i];
+        q.vy += 0.16 * k;
+        q.x += q.vx * k;
+        q.y += q.vy * k;
+        q.life -= 0.014 * k;
+        if (q.life <= 0) {
+          puffs.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = q.life;
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, q.r, 0, 6.29);
+        ctx.fill();
+      }
+    };
+    raf = requestAnimationFrame(loop);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      io.disconnect();
+      host.removeEventListener("pointermove", move);
+      host.removeEventListener("pointerleave", leave);
+      host.removeEventListener("pointerdown", down);
+    };
+  }, []);
+
+  return <canvas ref={ref} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />;
+}
+
+const PINE = "M0 -100 L20 -64 H9 L32 -28 H15 L42 10 H-42 L-15 -28 H-32 L-9 -64 H-20Z";
+
+function WinterScene() {
+  const reduce = useReducedMotion();
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      <svg viewBox="0 0 90 90" className="absolute left-[46%] top-[92px] hidden h-[72px] w-[72px] lg:block">
+        <circle cx="45" cy="45" r="42" fill="#d9d3c7" opacity=".16" />
+        <circle cx="31" cy="35" r="8" fill="#100f0d" opacity=".2" />
+        <circle cx="57" cy="58" r="11" fill="#100f0d" opacity=".2" />
+        <circle cx="61" cy="26" r="5" fill="#100f0d" opacity=".2" />
+      </svg>
+
+      {!reduce && (
+        <motion.div
+          className="absolute left-0 top-[88px] text-[#8d8a83]"
+          initial={{ x: "-260px" }}
+          animate={{ x: "110vw", y: [20, -18, 10] }}
+          transition={{ duration: 19, repeat: Infinity, repeatDelay: 9, ease: "linear" }}
+        >
+          <svg viewBox="0 0 230 60" className="h-[46px] w-[176px]" fill="currentColor">
+            <path d="M14 18 q16 -2 16 14 h30 q10 0 14 -10 v22 H24 q-14 0 -10 -26 M12 50 H78 q12 0 12 -10 h-4 q0 6 -8 6 H12z" />
+            <circle cx="46" cy="18" r="11" />
+            <path d="M80 34 L128 32" stroke="currentColor" strokeWidth="1.5" />
+            <path d="M126 24 h38 l10 -16 h12 v10 h-9 l-6 16 v18 h-5 V38 h-28 v14 h-5 V36z M178 8 l-4 -8 M182 8 l5 -8" stroke="currentColor" strokeWidth="2.5" />
+            <circle cx="189" cy="13" r="3.5" fill="#c2463b" />
+          </svg>
+        </motion.div>
+      )}
+
+      <svg viewBox="0 0 1440 360" preserveAspectRatio="xMidYMax slice" className="absolute inset-x-0 bottom-0 h-[360px] w-full">
+        <path d="M0 250 L210 70 L330 180 L520 30 L720 210 L920 60 L1110 200 L1290 50 L1440 170 V360 H0Z" fill="#171613" />
+        <path d="M466 73 L520 30 L569 74 L545 66 L524 84 L500 66Z M876 93 L920 60 L967 96 L943 88 L922 104 L900 88Z M1245 87 L1290 50 L1335 87 L1312 80 L1292 98 L1269 80Z" fill="#f3ece0" opacity=".16" />
+        <path d="M0 282 C240 220 430 320 720 274 C1000 230 1210 318 1440 256 V360 H0Z" fill="#22211d" />
+        {[[40, 0.9], [105, 1.25], [172, 0.75], [560, 0.65], [612, 0.95], [1080, 0.8], [1138, 1.15], [1372, 0.95]].map(([x, k]) => (
+          <g key={x} transform={`translate(${x} 292) scale(${k})`}>
+            <path d={PINE} fill="#1b2b23" />
+            <path d="M0 -100 L20 -64 L8 -71 L0 -62 L-8 -71 L-20 -64Z" fill="#f3ece0" opacity=".75" />
+          </g>
+        ))}
+        <g transform="translate(790 244)">
+          <rect x="0" y="26" width="92" height="58" fill="#2e2620" />
+          <path d="M-14 32 L46 -16 L106 32Z" fill="#e9e2d5" />
+          <rect x="70" y="-12" width="14" height="30" fill="#4b2b27" />
+          <rect x="16" y="44" width="22" height="20" fill="#b98a4e" />
+          <rect x="56" y="46" width="21" height="38" fill="#7e2e29" />
+          {!reduce &&
+            [0, 1, 2].map((i) => (
+              <motion.circle
+                key={i}
+                cx="77"
+                r="9"
+                fill="#8d8a83"
+                initial={{ cy: -20, opacity: 0 }}
+                animate={{ cy: -110, cx: 112, opacity: [0, 0.3, 0] }}
+                transition={{ duration: 5, repeat: Infinity, delay: i * 1.65 }}
+              />
+            ))}
+        </g>
+        <path d="M0 326 C300 290 560 350 850 322 C1090 298 1270 340 1440 310 V360 H0Z" fill="#35332e" />
+      </svg>
+    </div>
+  );
+}
+
+const JOKES = [
+  "i asked santa to fix my bug. he said works on his sleigh.",
+  "i've had a memory leak since november. i'm getting shorter.",
+  "my code froze. finally, something we have in common.",
+  "git commit -m 'final snowman v2 REAL final'",
+  "deploying on dec 24. what could go wrong.",
+  "i'm 98% water and 2% stack overflow.",
+  "please stop clicking me. i have no error handling.",
+  "undefined is not a carrot.",
+];
+
+function Snowman() {
+  const [i, setI] = useState(-1);
+  return (
+    <div className="absolute bottom-64 left-5 z-10 sm:bottom-4 sm:left-[43%] lg:left-[47%]">
+      <AnimatePresence mode="wait">
+        <motion.p
+          key={i}
+          initial={{ opacity: 0, y: 8, rotate: -2 }}
+          animate={{ opacity: 1, y: 0, rotate: -2 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.25 }}
+          aria-live="polite"
+          className={`pointer-events-none absolute bottom-full left-10 mb-1 w-[190px] rounded-2xl rounded-bl-sm bg-[#f3ece0] px-3.5 py-2 text-[19px] leading-[1.05] text-[#1d1a16] ${HAND}`}
+        >
+          {i < 0 ? "psst. poke me." : JOKES[i % JOKES.length]}
+        </motion.p>
+      </AnimatePresence>
+      <motion.button
+        type="button"
+        aria-label="Poke the snowman"
+        onClick={() => setI((v) => v + 1)}
+        whileHover={{ rotate: [0, -5, 5, -3, 0] }}
+        whileTap={{ scaleY: 0.82, scaleX: 1.14 }}
+        style={{ originY: 1 }}
+        className="block cursor-pointer"
+      >
+        <svg viewBox="0 0 120 170" className="h-[124px] w-[88px]">
+          <path d="M34 94 L4 66 M15 76 L5 82 M86 94 L116 64 M105 75 L117 80" stroke="#6b5443" strokeWidth="3.5" strokeLinecap="round" />
+          <circle cx="60" cy="126" r="42" fill="#e9e2d5" />
+          <circle cx="60" cy="61" r="31" fill="#f3ece0" />
+          <path d="M32 82 Q60 100 88 82 L89 94 Q60 111 31 94Z M76 96 L90 130 L74 134 L66 100Z" fill="#a83a31" />
+          <path d="M28 40 H92 V32 H80 V0 H40 V32 H28Z" fill="#26231f" />
+          <rect x="40" y="23" width="40" height="9" fill="#a83a31" />
+          <circle cx="49" cy="55" r="4" fill="#1d1a16" />
+          <circle cx="71" cy="55" r="4" fill="#1d1a16" />
+          <path d="M59 64 L99 73 L59 76Z" fill="#e58b32" />
+          <path d="M45 80 Q58 89 72 82" stroke="#1d1a16" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+          <circle cx="56" cy="121" r="4" fill="#1d1a16" />
+          <circle cx="56" cy="140" r="4" fill="#1d1a16" />
+        </svg>
+      </motion.button>
+    </div>
+  );
+}
+
+function SnowCap({ className }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 300 26"
+      preserveAspectRatio="none"
+      className={`pointer-events-none absolute z-10 ${className}`}
+    >
+      <path
+        d="M2 12 C10 2 40 1 70 4 C110 -1 150 6 190 2 C230 -1 285 0 298 11 C301 17 294 18 288 14 C270 10 258 11 246 13 C241 25 231 25 227 13 C190 9 150 14 116 11 C111 22 102 22 98 11 C70 9 45 14 28 11 C24 19 16 19 13 12 C8 16 0 19 2 12Z"
+        fill="#f3ece0"
+      />
+    </svg>
+  );
+}
+
 export default function HeroSection() {
   const { user } = useSelector((state) => state.profile);
+  const [snowing, setSnowing] = useState(true);
 
   return (
-    <section className="relative overflow-hidden bg-[#100f0d] px-5 pb-48 pt-36 sm:px-8 lg:pb-44 lg:pt-44">
+    <section className="relative overflow-hidden bg-[#100f0d] px-5 pb-[27rem] pt-36 sm:px-8 sm:pb-64 lg:pb-60 lg:pt-44">
+      <WinterScene />
+      {snowing && <Snowfall />}
+
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 opacity-[0.06] mix-blend-overlay"
@@ -966,7 +1237,7 @@ export default function HeroSection() {
           <motion.div variants={item} className="flex items-center gap-3">
             <span className="h-px w-8 bg-[#ffb454]" />
             <p className="text-sm text-zinc-500">
-              {user?.firstName ? `Welcome back, ${user.firstName}` : "Video courses for developers"}
+              {user?.firstName ? `Welcome back, ${user.firstName}` : "Winter 2026 · Video courses for developers"}
             </p>
           </motion.div>
 
@@ -976,7 +1247,7 @@ export default function HeroSection() {
           >
             Learn by building
             <br />
-            <span className="text-[#ffb454]">real</span> things.
+            <span className="text-[#ffb454]">real</span> things<span className="text-[#c2463b]">.</span>
           </motion.h1>
 
           <motion.p variants={item} className="mt-7 max-w-lg text-lg leading-relaxed text-zinc-400">
@@ -1048,6 +1319,16 @@ export default function HeroSection() {
         </motion.div>
       </div>
 
+      <Snowman />
+      <button
+        type="button"
+        aria-pressed={snowing}
+        onClick={() => setSnowing((v) => !v)}
+        className={`absolute bottom-3 left-3 z-20 flex cursor-pointer items-center gap-2 rounded-full border border-white/10 bg-[#100f0d]/80 px-3 py-1.5 text-[11px] text-zinc-400 transition-colors hover:border-[#ffb454]/50 hover:text-[#f3ece0] ${mono}`}
+      >
+        <span aria-hidden>❄</span>
+        {snowing ? "snow: on" : "snow: off"}
+      </button>
       <Signature />
     </section>
   );
