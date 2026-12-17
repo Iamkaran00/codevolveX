@@ -95,7 +95,7 @@ function HangingCard({ r, i, width, setPos, setClip, setMag, onEnter, onMove, on
         {/* clip sitting on the wire */}
         <span
           ref={(el) => setClip(i, el)}
-          className="absolute left-1/2 top-[-13px] z-20 h-[26px] w-[11px] rounded-[3px] bg-[#ffb454] shadow-[0_2px_8px_rgba(255,180,84,0.35)]"
+          className="absolute left-1/2 top-[-13px] z-20 h-[26px] w-[11px] rounded-[3px] bg-[#a83a31]"
           style={{ transform: "translateX(-50%)" }}
         >
           <span className="absolute left-0 top-[11px] h-px w-full bg-[#1d1a16]/40" />
@@ -126,7 +126,7 @@ function HangingCard({ r, i, width, setPos, setClip, setMag, onEnter, onMove, on
                 <div className="flex items-center gap-2.5 border-b border-white/[0.07] px-5 py-3">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#ffb454]" />
                   <span className={`truncate text-[10.5px] text-zinc-500 ${mono}`}>
-                    review_{handleOf(r)}.log
+                    letter_to_santa_{handleOf(r)}.log
                   </span>
                 </div>
 
@@ -148,6 +148,18 @@ function HangingCard({ r, i, width, setPos, setClip, setMag, onEnter, onMove, on
                   <Stars rating={r.rating || 5} />
                 </div>
               </div>
+
+              <svg
+                aria-hidden
+                viewBox="0 0 300 20"
+                preserveAspectRatio="none"
+                className="rv-face pointer-events-none absolute -top-[5px] left-4 z-10 h-[19px] w-[calc(100%-2rem)]"
+              >
+                <path
+                  d="M2 9 C10 1 40 1 70 3 C110 0 150 5 190 2 C230 0 285 0 298 9 C300 13 294 13 288 10 C270 8 258 8 246 10 C241 19 231 19 227 10 C190 7 150 11 116 8 C111 17 102 17 98 8 C70 7 45 11 28 8 C24 14 16 14 13 9 C8 12 0 14 2 9Z"
+                  fill="#f3ece0"
+                />
+              </svg>
 
               {/* back */}
               <div className="rv-face rv-back absolute inset-0 overflow-hidden rounded-3xl border border-[#ffb454]/50 bg-[#14130f]">
@@ -198,7 +210,6 @@ export default function ReviewsMarquee() {
   const hovered = useRef(false);
 
   const wirePathEl = useRef(null);
-  const glowPathEl = useRef(null);
   const sparkEl = useRef(null);
   const sparkGlowEl = useRef(null);
   const partEls = useRef([]);
@@ -387,7 +398,7 @@ export default function ReviewsMarquee() {
       for (let i = 1; i < N - 1; i += 1) y[i] += v[i] * h;
     };
 
-    const drawWire = (now, energy) => {
+    const drawWire = (now) => {
       let d = `M0 ${y[0].toFixed(1)}`;
       for (let i = 1; i < N - 1; i += 1) {
         const mx = (i * sp + (i + 1) * sp) / 2;
@@ -396,18 +407,8 @@ export default function ReviewsMarquee() {
       }
       d += ` L${W} ${y[N - 1].toFixed(1)}`;
       wirePathEl.current?.setAttribute("d", d);
-      glowPathEl.current?.setAttribute("d", d);
 
-      // the wire heats up when it is vibrating
-      const heat = clamp(energy / 220, 0, 1);
-      glowPathEl.current?.setAttribute("stroke", `rgba(255,180,84,${(0.1 + heat * 0.45).toFixed(3)})`);
-      glowPathEl.current?.setAttribute("stroke-width", (5 + heat * 7).toFixed(1));
-      wirePathEl.current?.setAttribute(
-        "stroke",
-        `rgba(${Math.round(161 + heat * 94)},${Math.round(161 + heat * 19)},${Math.round(170 - heat * 86)},${(0.55 + heat * 0.4).toFixed(3)})`
-      );
-
-      // a spark that rides the wire
+      // an ornament that rides the wire
       if (sparkEl.current && sparkGlowEl.current) {
         const t = ((now / 1000) / 9) % 1;
         const sx = t * W;
@@ -634,18 +635,14 @@ export default function ReviewsMarquee() {
       const h = dt / SUBSTEPS;
       for (let k = 0; k < SUBSTEPS; k += 1) stepWire(h);
 
-      let e2 = 0;
-      for (let i = 0; i < N; i += 1) e2 += v[i] * v[i];
-      const energy = Math.sqrt(e2 / N);
-
       place(dt, now, simT);
       stepParticles(dt);
-      drawWire(now, energy);
+      drawWire(now);
       raf = requestAnimationFrame(tick);
     };
 
     place(0, last, 0);
-    drawWire(0, 0);
+    drawWire(0);
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [W, items, CARD_W, SAG, reduce]);
@@ -739,7 +736,7 @@ export default function ReviewsMarquee() {
           <div className="flex items-center gap-3">
             <span className="h-px w-8 bg-[#ffb454]" />
             <p className={`text-[11px] uppercase tracking-[0.25em] text-zinc-500 ${mono}`}>
-              $ cat reviews.log
+              $ cat nice_list.log
             </p>
           </div>
           <h2
@@ -747,12 +744,13 @@ export default function ReviewsMarquee() {
           >
             Don't just take
             <br />
-            our word for it<span className="text-[#ffb454]">.</span>
+            our word for it<span className="text-[#c2463b]">.</span>
           </h2>
         </div>
         <p className="max-w-md text-lg leading-relaxed text-zinc-400">
-          Real reviews from learners on CodevolveX. Grab the wire, fling it,
-          pull it hard and let go. The cards swing, bump and throw sparks.
+          Real reviews from learners on CodevolveX, verified by two elves and
+          a suspicious reindeer. Grab the wire, pull it hard and let go to
+          shake the snow loose.
         </p>
       </motion.div>
 
@@ -778,12 +776,11 @@ export default function ReviewsMarquee() {
               width={W}
               height={stageH}
             >
-              <path ref={glowPathEl} fill="none" stroke="rgba(255,180,84,0.10)" strokeWidth="5" />
-              <path ref={wirePathEl} fill="none" stroke="rgba(161,161,170,0.55)" strokeWidth="1.6" />
+              <path ref={wirePathEl} fill="none" stroke="#4b6b57" strokeWidth="2.2" />
               {!reduce && (
                 <>
-                  <circle ref={sparkGlowEl} r="9" fill="rgba(255,180,84,0.18)" />
-                  <circle ref={sparkEl} r="3" fill="#ffb454" />
+                  <circle ref={sparkGlowEl} r="8" fill="#a83a31" />
+                  <circle ref={sparkEl} r="2.2" fill="#f3ece0" />
                 </>
               )}
             </svg>
@@ -820,7 +817,7 @@ export default function ReviewsMarquee() {
                     cx="0"
                     cy="0"
                     opacity="0"
-                    fill="#ffb454"
+                    fill="#f3ece0"
                   />
                 ))}
               </svg>
