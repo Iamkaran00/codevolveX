@@ -10,19 +10,12 @@ import {
   useTransform,
   useInView,
   useReducedMotion,
+  useMotionTemplate,
+  MotionConfig,
 } from "framer-motion";
 
 import { HiArrowRight, HiPlay } from "react-icons/hi2";
-import {
-  SiReact,
-  SiNodedotjs,
-  SiMongodb,
-  SiTailwindcss,
-  SiExpress,
-  SiSocketdotio,
-  SiGit,
-  SiRedux,
-} from "react-icons/si";
+import { SiReact, SiNodedotjs, SiMongodb, SiExpress, SiSocketdotio } from "react-icons/si";
 import { useSelector } from "react-redux";
 
 const EASE = [0.23, 1, 0.32, 1];
@@ -53,11 +46,10 @@ const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 /* ------------------------------------------------------------------ */
 /*  BUILD DESK                                                         */
 /*                                                                     */
-/*  A messy desk: code is typed in the editor, and the chat app on the */
-/*  phone comes alive as each line lands. A sticky note gets ticked    */
-/*  off by hand. Everything can be picked up and thrown. A handful of  */
-/*  tech stickers rain onto the desk with real circle physics: they    */
-/*  collide, roll, stack, and can be grabbed and flung.                */
+/*  Code is typed once, the chat app comes alive as each line lands,   */
+/*  and a string of fairy lights between them is the socket: it lights */
+/*  up when the server is live, and it stretches if you pull the two   */
+/*  apart.                                                             */
 /* ------------------------------------------------------------------ */
 
 const SW = 540; // stage width
@@ -78,8 +70,7 @@ const LINE_LEN = CODE.map((l) => l.reduce((a, [t]) => a + t.length, 0));
 const LINE_END = LINE_LEN.map((_, i) => LINE_LEN.slice(0, i + 1).reduce((a, b) => a + b, 0));
 const TOTAL = LINE_END[LINE_END.length - 1];
 const TYPING_TICKS = 32; // "typing..." before the last reply
-const HOLD_TICKS = 110; // let the finished scene breathe
-const LOOP = TOTAL + TYPING_TICKS + HOLD_TICKS;
+const END = TOTAL + TYPING_TICKS; // the story plays once, then rests
 const TICK = 38; // ms per typed character
 
 const NOTE_ITEMS = ["Project setup", "Socket events", "Chat UI", "Avoid relatives"];
@@ -90,6 +81,10 @@ const BUILD_CSS = `
 .cx-caret { animation: cx-blink 1s steps(1) infinite; }
 .cx-sticker { cursor: grab; touch-action: none; }
 .cx-sticker.is-grabbing { cursor: grabbing; }
+@keyframes cx-wave { 0%, 16%, 100% { transform: scale(1); } 8% { transform: scale(1.8); } }
+.cx-bulb { transform-box: fill-box; transform-origin: center; transition: fill .5s, opacity .5s; }
+.cx-bulb.is-live { animation: cx-wave 3.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .cx-bulb.is-live { animation: none; } }
 `;
 
 const renderLine = (tokens, count) => {
@@ -108,45 +103,153 @@ const renderLine = (tokens, count) => {
 
 /* ---------- a draggable, throwable thing on the desk ---------- */
 
-function Layer({ id, depth, rot, z, top, onGrab, mx, my, stageRef, reduce, float, className, children }) {
-  const px = useSpring(useTransform(mx, [-0.5, 0.5], [-depth, depth]), {
-    stiffness: 90,
-    damping: 18,
-    mass: 0.6,
-  });
-  const py = useSpring(useTransform(my, [-0.5, 0.5], [-depth * 0.7, depth * 0.7]), {
-    stiffness: 90,
-    damping: 18,
-    mass: 0.6,
-  });
-  const rv = useMotionValue(0);
-  const rs = useSpring(rv, { stiffness: 140, damping: 11, mass: 0.7 });
-  const rotate = useTransform(rs, (v) => v + rot);
+function usePiece() {
+  const x = useMotionValue(0);
+  const y = useMotionValue(0);
+  const tilt = useMotionValue(0);
+  const spin = useSpring(tilt, { stiffness: 140, damping: 11, mass: 0.7 });
+  return { x, y, tilt, spin };
+}
+
+function Layer({ id, piece, rot, z, top, onGrab, stageRef, reduce, delay = 0, className, children }) {
+  const rotate = useTransform(piece.spin, (v) => v + rot);
 
   return (
-    <motion.div style={{ x: px, y: py, zIndex: top === id ? 60 : z }} className={`absolute ${className}`}>
+    <motion.div
+      initial={reduce ? false : { opacity: 0, y: -70, scale: 0.88 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ type: "spring", stiffness: 190, damping: 17, delay }}
+      style={{ zIndex: top === id ? 60 : z }}
+      className={`absolute ${className}`}
+    >
       <motion.div
-        animate={reduce ? undefined : { y: [0, -float, 0] }}
-        transition={{ duration: 5 + float * 0.35, repeat: Infinity, ease: "easeInOut" }}
+        drag
+        dragConstraints={stageRef}
+        dragElastic={0.2}
+        dragTransition={{ power: 0.28, timeConstant: 280, bounceStiffness: 260, bounceDamping: 16 }}
+        whileDrag={{ scale: 1.035 }}
+        onDragStart={() => onGrab(id)}
+        onDrag={(e, info) => {
+          if (!reduce) piece.tilt.set(clampN(info.velocity.x * 0.012, -16, 16));
+        }}
+        onDragEnd={() => piece.tilt.set(0)}
+        style={{ x: piece.x, y: piece.y, rotate, transformOrigin: "50% 15%", touchAction: "none" }}
+        className="cursor-grab active:cursor-grabbing"
       >
-        <motion.div
-          drag
-          dragConstraints={stageRef}
-          dragElastic={0.2}
-          dragTransition={{ power: 0.28, timeConstant: 280, bounceStiffness: 260, bounceDamping: 16 }}
-          whileDrag={{ scale: 1.035 }}
-          onDragStart={() => onGrab(id)}
-          onDrag={(e, info) => {
-            if (!reduce) rv.set(clampN(info.velocity.x * 0.012, -16, 16));
-          }}
-          onDragEnd={() => rv.set(0)}
-          style={{ rotate, transformOrigin: "50% 15%", touchAction: "none" }}
-          className="cursor-grab active:cursor-grabbing"
-        >
-          {children}
-        </motion.div>
+        {children}
       </motion.div>
     </motion.div>
+  );
+}
+
+/* ---------- the socket, strung as fairy lights ---------- */
+
+// where the wire is pinned on each device, and how that device sits on the desk
+const PIN_EDITOR = { left: 0, top: 70, ox: 180, oy: 37, at: [200, 220], rot: -3 };
+const PIN_PHONE = { left: 322, top: 128, ox: 100, oy: 60, at: [26, 300], rot: 4 };
+
+const pin = ({ left, top, ox, oy, at, rot }, x, y, spin) => {
+  const r = ((rot + spin) * Math.PI) / 180;
+  const dx = at[0] - ox;
+  const dy = at[1] - oy;
+  return [
+    left + ox + dx * Math.cos(r) - dy * Math.sin(r) + x,
+    top + oy + dx * Math.sin(r) + dy * Math.cos(r) + y,
+  ];
+};
+
+const bezier = ([a, b, c, d], t, axis) => {
+  const u = 1 - t;
+  return u * u * u * a[axis] + 3 * u * u * t * b[axis] + 3 * u * t * t * c[axis] + t * t * t * d[axis];
+};
+
+const BULBS = ["#ffb454", "#c2463b", "#f3ece0", "#8cc84b", "#ffb454", "#c2463b", "#f3ece0"];
+
+function Bulb({ curve, t, i, color, live }) {
+  const cx = useTransform(curve, (c) => bezier(c, t, 0));
+  const cy = useTransform(curve, (c) => bezier(c, t, 1) + 6);
+  const style = { animationDelay: `${i * 0.11}s` };
+
+  return (
+    <>
+      <motion.circle
+        cx={cx}
+        cy={cy}
+        r="11"
+        fill={color}
+        className={`cx-bulb ${live ? "is-live" : ""}`}
+        style={{ ...style, opacity: live ? 0.2 : 0 }}
+      />
+      <motion.circle
+        cx={cx}
+        cy={cy}
+        r="4.5"
+        fill={live ? color : "#3a362e"}
+        className={`cx-bulb ${live ? "is-live" : ""}`}
+        style={style}
+      />
+    </>
+  );
+}
+
+// a glowing dot that rides the wire each time a message is sent
+function Packet({ curve, fire, from, to, reduce }) {
+  const t = useMotionValue(from);
+  const opacity = useMotionValue(0);
+  const cx = useTransform([curve, t], ([c, v]) => bezier(c, v, 0));
+  const cy = useTransform([curve, t], ([c, v]) => bezier(c, v, 1));
+
+  useEffect(() => {
+    if (!fire || reduce) return undefined;
+    t.set(from);
+    opacity.set(1);
+    const run = animate(t, to, {
+      duration: 0.9,
+      ease: [0.45, 0, 0.25, 1],
+      onComplete: () => opacity.set(0),
+    });
+    return () => run.stop();
+  }, [fire, from, to, reduce, t, opacity]);
+
+  return (
+    <motion.g style={{ opacity }}>
+      <motion.circle cx={cx} cy={cy} r="13" fill="#ffb454" opacity="0.25" />
+      <motion.circle cx={cx} cy={cy} r="6" fill="#fff3dc" />
+    </motion.g>
+  );
+}
+
+function Wire({ editor, phone, live, sent, reduce }) {
+  const curve = useTransform(
+    [editor.x, editor.y, editor.spin, phone.x, phone.y, phone.spin],
+    ([ex, ey, es, px, py, ps]) => {
+      const a = pin(PIN_EDITOR, ex, ey, es);
+      const b = pin(PIN_PHONE, px, py, ps);
+      return [a, [a[0], a[1] + 150], [b[0] - 90, b[1] + 75], b];
+    }
+  );
+  const d = useTransform(curve, ([a, b, c, e]) => `M${a} C${b} ${c} ${e}`);
+
+  return (
+    <motion.svg
+      aria-hidden
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.6, delay: reduce ? 0 : 1.1 }}
+      width={SW}
+      height={SH}
+      className="pointer-events-none absolute left-0 top-0 overflow-visible"
+      style={{ zIndex: 5 }}
+    >
+      <motion.path d={d} fill="none" stroke="#6b665c" strokeWidth="1.6" />
+      {BULBS.map((color, i) => (
+        <Bulb key={i} i={i} t={0.16 + i * 0.113} color={color} curve={curve} live={live} />
+      ))}
+      {/* server -> phone, phone -> server, server -> phone */}
+      <Packet curve={curve} fire={sent[0]} from={0} to={1} reduce={reduce} />
+      <Packet curve={curve} fire={sent[1]} from={1} to={0} reduce={reduce} />
+      <Packet curve={curve} fire={sent[2]} from={0} to={1} reduce={reduce} />
+    </motion.svg>
   );
 }
 
@@ -271,7 +374,7 @@ function Phone({ L, n, after }) {
               <Pop key="m1" className="max-w-[80%] self-start">
                 <p className="mb-0.5 pl-1 text-[8.5px] text-zinc-600">maya</p>
                 <p className="rounded-2xl rounded-bl-md bg-white/[0.07] px-3 py-2 text-[11px] leading-snug text-zinc-200">
-                  are we live before christmas?
+                  are we live before 2027?
                 </p>
               </Pop>
             )}
@@ -300,7 +403,7 @@ function Phone({ L, n, after }) {
               <Pop key="m3" className="max-w-[80%] self-start">
                 <p className="mb-0.5 pl-1 text-[8.5px] text-zinc-600">maya</p>
                 <p className="rounded-2xl rounded-bl-md bg-white/[0.07] px-3 py-2 text-[11px] leading-snug text-zinc-200">
-                  it's dec 18. define it faster.
+                  fireworks are booked. define it faster.
                 </p>
               </Pop>
             )}
@@ -325,7 +428,7 @@ function Note({ checks }) {
     <div className="relative w-[176px] rounded-[3px] bg-[#f1eadc] px-5 pb-6 pt-7 text-[#1d1a16] shadow-[0_18px_30px_-12px_rgba(0,0,0,0.8)]">
       <span className="absolute -top-3 left-1/2 h-6 w-16 -translate-x-1/2 -rotate-3 bg-[#ffb454]/70" />
       <p className={`text-[24px] leading-none ${HAND}`} style={{ fontWeight: 600 }}>
-        before the 25th:
+        before 2027:
       </p>
       <ul className="mt-3 space-y-2.5">
         {NOTE_ITEMS.map((t, i) => (
@@ -369,11 +472,8 @@ const STICKERS = [
   { Icon: SiReact, label: "react", color: "#61dafb", r: 29 },
   { Icon: SiNodedotjs, label: "node", color: "#8cc84b", r: 27 },
   { Icon: SiMongodb, label: "mongo", color: "#4db33d", r: 28 },
-  { Icon: SiTailwindcss, label: "tailwind", color: "#38bdf8", r: 30 },
   { Icon: SiExpress, label: "express", color: "#e6dfd3", r: 26 },
   { Icon: SiSocketdotio, label: "socket", color: "#f3ece0", r: 28 },
-  { Icon: SiGit, label: "git", color: "#f05133", r: 25 },
-  { Icon: SiRedux, label: "redux", color: "#a78bfa", r: 27 },
 ];
 
 const FLOOR = SH - 8;
@@ -393,6 +493,8 @@ function StickerPile({ stageRef, visibleRef, reduce }) {
     const Y = new Float64Array(n);
     const PX = new Float64Array(n);
     const PY = new Float64Array(n);
+    const LX = new Float64Array(n); // positions last frame, to detect rest
+    const LY = new Float64Array(n);
     const A = new Float64Array(n); // roll angle
 
     let seed = 11;
@@ -407,7 +509,7 @@ function StickerPile({ stageRef, visibleRef, reduce }) {
         Y[i] = FLOOR - R[i];
       } else {
         X[i] = 50 + rnd() * (SW - 100);
-        Y[i] = -60 - i * 95 - rnd() * 40; // rain in one after another
+        Y[i] = -110 - i * 95 - rnd() * 40; // rain in one after another
       }
       PX[i] = X[i];
       PY[i] = Y[i];
@@ -484,8 +586,51 @@ function StickerPile({ stageRef, visibleRef, reduce }) {
       for (let i = 0; i < n; i += 1) {
         const el = els.current[i];
         if (!el) continue;
+        // stay hidden while waiting above the desk, so they never sit on the text
+        el.style.opacity = clampN((Y[i] + 100) / 60, 0, 1);
         el.style.transform = `translate3d(${(X[i] - R[i]).toFixed(2)}px, ${(Y[i] - R[i]).toFixed(2)}px, 0) rotate(${A[i].toFixed(3)}rad)`;
       }
+    };
+
+    let raf = 0;
+    let still = 0;
+    let last = performance.now();
+    const t0 = last;
+    let acc = 0;
+
+    const tick = (now) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (visibleRef.current && now - t0 > 900) {
+        acc += dt;
+        let k = 0;
+        while (acc >= PSTEP && k < 6) {
+          step();
+          acc -= PSTEP;
+          k += 1;
+        }
+        if (k === 6) acc = 0;
+
+        if (k > 0) {
+          let moved = 0;
+          for (let i = 0; i < n; i += 1) {
+            moved = Math.max(moved, Math.abs(X[i] - LX[i]), Math.abs(Y[i] - LY[i]));
+            LX[i] = X[i];
+            LY[i] = Y[i];
+          }
+          still = drag.i < 0 && moved < 0.08 ? still + 1 : 0;
+        }
+      }
+      draw();
+      // everything has settled: stop the loop until someone grabs a sticker
+      raf = still > 60 ? 0 : requestAnimationFrame(tick);
+    };
+
+    const wake = () => {
+      still = 0;
+      if (raf) return;
+      last = performance.now();
+      raf = requestAnimationFrame(tick);
     };
 
     const local = (e) => {
@@ -509,6 +654,7 @@ function StickerPile({ stageRef, visibleRef, reduce }) {
       }
       e.currentTarget.classList.add("is-grabbing");
       e.currentTarget.style.zIndex = "70";
+      wake();
     };
 
     api.current.move = (i, e) => {
@@ -530,26 +676,6 @@ function StickerPile({ stageRef, visibleRef, reduce }) {
       }
     };
 
-    let raf;
-    let last = performance.now();
-    const t0 = last;
-    let acc = 0;
-    const tick = (now) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      if (visibleRef.current && now - t0 > 900) {
-        acc += dt;
-        let k = 0;
-        while (acc >= PSTEP && k < 6) {
-          step();
-          acc -= PSTEP;
-          k += 1;
-        }
-        if (k === 6) acc = 0;
-      }
-      draw();
-      raf = requestAnimationFrame(tick);
-    };
     draw();
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
@@ -569,6 +695,7 @@ function StickerPile({ stageRef, visibleRef, reduce }) {
             height: r * 2,
             zIndex: 45,
             willChange: "transform",
+            opacity: 0,
             transform: `translate3d(0, ${-200}px, 0)`,
           }}
           onPointerDown={(e) => api.current.down?.(i, e)}
@@ -590,6 +717,26 @@ function StickerPile({ stageRef, visibleRef, reduce }) {
   );
 }
 
+/* ---------- lesson badge counter ---------- */
+
+function CountUp({ to, delay = 0 }) {
+  const reduce = useReducedMotion();
+  const [value, setValue] = useState(reduce ? to : 0);
+
+  useEffect(() => {
+    if (reduce) return undefined;
+    const run = animate(0, to, {
+      duration: 1.4,
+      delay,
+      ease: EASE,
+      onUpdate: (v) => setValue(Math.round(v)),
+    });
+    return () => run.stop();
+  }, [to, delay, reduce]);
+
+  return value;
+}
+
 /* ---------- the stage ---------- */
 
 function BuildStage() {
@@ -599,38 +746,30 @@ function BuildStage() {
   const visibleRef = useRef(true);
   const inView = useInView(outerRef, { margin: "100px" });
 
-  const [n, setN] = useState(0);
+  const [n, setN] = useState(() => (reduce ? END : 0));
   const [top, setTop] = useState(null);
-  const mx = useMotionValue(0);
-  const my = useMotionValue(0);
+  const done = n >= END;
+
+  const editor = usePiece();
+  const phone = usePiece();
+  const note = usePiece();
+  const badge = usePiece();
 
   useEffect(() => {
     visibleRef.current = inView;
   }, [inView]);
 
   useEffect(() => {
-    if (!inView) return undefined;
-    const id = setInterval(() => setN((v) => (v + 1) % LOOP), TICK);
+    if (!inView || done) return undefined;
+    const id = setInterval(() => setN((v) => Math.min(v + 1, END)), TICK);
     return () => clearInterval(id);
-  }, [inView]);
+  }, [inView, done]);
 
   const L = LINE_END.filter((e) => n >= e).length; // finished lines
   const after = Math.max(0, n - TOTAL);
   const checks = [L >= 1, L >= 4, L >= 5, after >= TYPING_TICKS];
 
-  const onMove = (e) => {
-    if (reduce) return;
-    const r = stageRef.current?.getBoundingClientRect();
-    if (!r) return;
-    mx.set(clampN((e.clientX - r.left) / r.width - 0.5, -0.5, 0.5));
-    my.set(clampN((e.clientY - r.top) / r.height - 0.5, -0.5, 0.5));
-  };
-  const onLeave = () => {
-    mx.set(0);
-    my.set(0);
-  };
-
-  const shared = { mx, my, stageRef, reduce, top, onGrab: setTop };
+  const shared = { stageRef, reduce, top, onGrab: setTop };
 
   return (
     <div
@@ -641,8 +780,6 @@ function BuildStage() {
 
       <div
         ref={stageRef}
-        onMouseMove={onMove}
-        onMouseLeave={onLeave}
         className="absolute left-1/2 top-0 h-[620px] w-[540px] origin-top -translate-x-1/2 scale-[0.62] min-[420px]:scale-[0.72] sm:scale-100"
       >
         {/* faint dotted desk */}
@@ -689,35 +826,44 @@ function BuildStage() {
 
         <p
           aria-hidden
-          className={`pointer-events-none absolute left-3 top-2 -rotate-4 text-[20px] text-zinc-500 ${HAND}`}
+          className={`pointer-events-none absolute left-3 top-2 text-[20px] text-zinc-500 ${HAND}`}
           style={{ transform: "rotate(-4deg)" }}
         >
           drag stuff. HR is on holiday
         </p>
 
-        <Layer id="editor" depth={8} rot={-3} z={10} float={5} className="left-0 top-[70px]" {...shared}>
-          <div className="relative">
-            <SnowCap className="-top-[7px] left-2 h-[22px] w-[344px]" />
-            <Editor n={n} L={L} />
-          </div>
+        <p
+          aria-hidden
+          className={`pointer-events-none absolute left-[208px] top-[466px] w-[96px] -rotate-3 text-center text-[20px] leading-[0.95] text-zinc-500 ${HAND}`}
+        >
+          that's your socket
+        </p>
+
+        <Wire
+          editor={editor}
+          phone={phone}
+          live={L >= 2}
+          sent={[L >= 4, L >= 5, after >= TYPING_TICKS]}
+          reduce={reduce}
+        />
+
+        <Layer id="editor" delay={0.35} piece={editor} rot={-3} z={10} className="left-0 top-[70px]" {...shared}>
+          <Editor n={n} L={L} />
         </Layer>
 
-        <Layer id="phone" depth={16} rot={4} z={20} float={7} className="left-[322px] top-[128px]" {...shared}>
-          <div className="relative">
-            <SnowCap className="-top-[6px] left-6 h-[18px] w-[152px]" />
-            <Phone L={L} n={n} after={after} />
-          </div>
+        <Layer id="phone" delay={0.5} piece={phone} rot={4} z={20} className="left-[322px] top-[128px]" {...shared}>
+          <Phone L={L} n={n} after={after} />
         </Layer>
 
-        <Layer id="note" depth={24} rot={-6} z={30} float={6} className="left-[14px] top-[332px]" {...shared}>
+        <Layer id="note" delay={0.65} piece={note} rot={-6} z={30} className="left-[14px] top-[332px]" {...shared}>
           <Note checks={checks} />
         </Layer>
 
-        <Layer id="sticker" depth={30} rot={12} z={40} float={8} className="left-[462px] top-[104px]" {...shared}>
+        <Layer id="sticker" delay={0.8} piece={badge} rot={12} z={40} className="left-[462px] top-[104px]" {...shared}>
           <div className="relative grid h-[80px] w-[80px] place-items-center rounded-full bg-[#ffb454] text-center text-[#1d1a16] shadow-[0_14px_24px_-8px_rgba(0,0,0,0.8)]">
             <span aria-hidden className="absolute inset-1.5 rounded-full border border-dashed border-[#1d1a16]/40" />
             <span className={`relative text-[13px] font-semibold leading-[1.05] ${display}`}>
-              48
+              <CountUp to={48} delay={1} />
               <br />
               lessons
             </span>
@@ -955,274 +1101,139 @@ const Signature = () => {
   );
 };
 
-
-/* ---------- winter layer ---------- */
+/* ---------- subtle snowfall ---------- */
 
 function Snowfall() {
-  const ref = useRef(null);
-  useEffect(() => {
-    const c = ref.current;
-    const ctx = c?.getContext("2d");
-    if (!ctx) return undefined;
-    const host = c.parentElement;
-    let w = 0, h = 0, raf, visible = true, last = performance.now();
-    const mouse = { x: -999, y: -999 };
-    const puffs = [];
+  const flakes = Array.from({ length: 14 }, (_, i) => ({
+    left: `${(i * 37 + 11) % 100}%`,
+    delay: `${(i % 7) * -2.1}s`,
+    duration: `${15 + (i % 5) * 2}s`,
+    size: `${2 + (i % 3)}px`,
+    opacity: 0.18 + (i % 4) * 0.07,
+  }));
 
-    const resize = () => {
-      const d = Math.min(2, window.devicePixelRatio || 1);
-      w = c.clientWidth;
-      h = c.clientHeight;
-      c.width = w * d;
-      c.height = h * d;
-      ctx.setTransform(d, 0, 0, d, 0, 0);
-    };
-    resize();
-    const ro = new ResizeObserver(resize);
-    ro.observe(c);
-    const io = new IntersectionObserver(([e]) => {
-      visible = e.isIntersecting;
-    });
-    io.observe(c);
-
-    const flakes = Array.from({ length: window.innerWidth < 640 ? 130 : 280 }, () => ({
-      x: Math.random(),
-      y: Math.random(),
-      z: Math.random(),
-      p: Math.random() * 6.28,
-      ox: 0,
-      oy: 0,
-    }));
-
-    const move = (e) => {
-      const r = c.getBoundingClientRect();
-      mouse.x = e.clientX - r.left;
-      mouse.y = e.clientY - r.top;
-    };
-    const leave = () => {
-      mouse.x = mouse.y = -999;
-    };
-    const down = (e) => {
-      if (e.target.closest("a, button, .cx-sticker, .cursor-grab")) return;
-      move(e);
-      for (let i = 0; i < 26 && puffs.length < 300; i += 1) {
-        const a = Math.random() * 6.28;
-        const v = 1 + Math.random() * 5;
-        puffs.push({ x: mouse.x, y: mouse.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1.5, r: 1.5 + Math.random() * 3.5, life: 1 });
-      }
-    };
-    host.addEventListener("pointermove", move);
-    host.addEventListener("pointerleave", leave);
-    host.addEventListener("pointerdown", down);
-
-    const loop = (now) => {
-      raf = requestAnimationFrame(loop);
-      const k = Math.min(3, (now - last) / 16.67);
-      last = now;
-      if (!visible || !w || !h) return;
-      ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = "#f3ece0";
-      for (const f of flakes) {
-        f.p += 0.009 * k;
-        f.y += ((0.35 + f.z * 0.95) * k) / h;
-        if (f.y > 1.01) {
-          f.y = -0.01;
-          f.x = Math.random();
-        }
-        let x = f.x * w + Math.sin(f.p) * (8 + f.z * 16);
-        let y = f.y * h;
-        const dx = x + f.ox - mouse.x;
-        const dy = y + f.oy - mouse.y;
-        const d = Math.hypot(dx, dy);
-        if (d < 110 && d > 0.1) {
-          const push = (1 - d / 110) * 4 * k;
-          f.ox += (dx / d) * push;
-          f.oy += (dy / d) * push;
-        }
-        f.ox *= 0.96;
-        f.oy *= 0.96;
-        x += f.ox;
-        y += f.oy;
-        ctx.globalAlpha = 0.2 + f.z * 0.55;
-        ctx.beginPath();
-        ctx.arc(x, y, 0.8 + f.z * 2, 0, 6.29);
-        ctx.fill();
-      }
-      for (let i = puffs.length - 1; i >= 0; i -= 1) {
-        const q = puffs[i];
-        q.vy += 0.16 * k;
-        q.x += q.vx * k;
-        q.y += q.vy * k;
-        q.life -= 0.014 * k;
-        if (q.life <= 0) {
-          puffs.splice(i, 1);
-          continue;
-        }
-        ctx.globalAlpha = q.life;
-        ctx.beginPath();
-        ctx.arc(q.x, q.y, q.r, 0, 6.29);
-        ctx.fill();
-      }
-    };
-    raf = requestAnimationFrame(loop);
-
-    return () => {
-      cancelAnimationFrame(raf);
-      ro.disconnect();
-      io.disconnect();
-      host.removeEventListener("pointermove", move);
-      host.removeEventListener("pointerleave", leave);
-      host.removeEventListener("pointerdown", down);
-    };
-  }, []);
-
-  return <canvas ref={ref} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />;
-}
-
-const PINE = "M0 -100 L20 -64 H9 L32 -28 H15 L42 10 H-42 L-15 -28 H-32 L-9 -64 H-20Z";
-
-function WinterScene() {
-  const reduce = useReducedMotion();
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-      <svg viewBox="0 0 90 90" className="absolute left-[46%] top-[92px] hidden h-[72px] w-[72px] lg:block">
-        <circle cx="45" cy="45" r="42" fill="#d9d3c7" opacity=".16" />
-        <circle cx="31" cy="35" r="8" fill="#100f0d" opacity=".2" />
-        <circle cx="57" cy="58" r="11" fill="#100f0d" opacity=".2" />
-        <circle cx="61" cy="26" r="5" fill="#100f0d" opacity=".2" />
-      </svg>
-
-      {!reduce && (
-        <motion.div
-          className="absolute left-0 top-[88px] text-[#8d8a83]"
-          initial={{ x: "-260px" }}
-          animate={{ x: "110vw", y: [20, -18, 10] }}
-          transition={{ duration: 19, repeat: Infinity, repeatDelay: 9, ease: "linear" }}
-        >
-          <svg viewBox="0 0 230 60" className="h-[46px] w-[176px]" fill="currentColor">
-            <path d="M14 18 q16 -2 16 14 h30 q10 0 14 -10 v22 H24 q-14 0 -10 -26 M12 50 H78 q12 0 12 -10 h-4 q0 6 -8 6 H12z" />
-            <circle cx="46" cy="18" r="11" />
-            <path d="M80 34 L128 32" stroke="currentColor" strokeWidth="1.5" />
-            <path d="M126 24 h38 l10 -16 h12 v10 h-9 l-6 16 v18 h-5 V38 h-28 v14 h-5 V36z M178 8 l-4 -8 M182 8 l5 -8" stroke="currentColor" strokeWidth="2.5" />
-            <circle cx="189" cy="13" r="3.5" fill="#c2463b" />
-          </svg>
-        </motion.div>
-      )}
-
-      <svg viewBox="0 0 1440 360" preserveAspectRatio="xMidYMax slice" className="absolute inset-x-0 bottom-0 h-[360px] w-full">
-        <path d="M0 250 L210 70 L330 180 L520 30 L720 210 L920 60 L1110 200 L1290 50 L1440 170 V360 H0Z" fill="#171613" />
-        <path d="M466 73 L520 30 L569 74 L545 66 L524 84 L500 66Z M876 93 L920 60 L967 96 L943 88 L922 104 L900 88Z M1245 87 L1290 50 L1335 87 L1312 80 L1292 98 L1269 80Z" fill="#f3ece0" opacity=".16" />
-        <path d="M0 282 C240 220 430 320 720 274 C1000 230 1210 318 1440 256 V360 H0Z" fill="#22211d" />
-        {[[40, 0.9], [105, 1.25], [172, 0.75], [560, 0.65], [612, 0.95], [1080, 0.8], [1138, 1.15], [1372, 0.95]].map(([x, k]) => (
-          <g key={x} transform={`translate(${x} 292) scale(${k})`}>
-            <path d={PINE} fill="#1b2b23" />
-            <path d="M0 -100 L20 -64 L8 -71 L0 -62 L-8 -71 L-20 -64Z" fill="#f3ece0" opacity=".75" />
-          </g>
+    <>
+      <style>{`
+        @keyframes cx-gentle-snow {
+          0% { transform: translate3d(0, -8vh, 0); }
+          100% { transform: translate3d(18px, 108vh, 0); }
+        }
+        .cx-snowflake {
+          position: absolute;
+          top: -10vh;
+          border-radius: 9999px;
+          background: #f3ece0;
+          pointer-events: none;
+          animation-name: cx-gentle-snow;
+          animation-timing-function: linear;
+          animation-iteration-count: infinite;
+          will-change: transform;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .cx-snowflake { animation: none; display: none; }
+        }
+      `}</style>
+      <div aria-hidden className="pointer-events-none absolute inset-0 z-[1] overflow-hidden">
+        {flakes.map((flake, i) => (
+          <span
+            key={i}
+            className="cx-snowflake"
+            style={{
+              left: flake.left,
+              width: flake.size,
+              height: flake.size,
+              opacity: flake.opacity,
+              animationDelay: flake.delay,
+              animationDuration: flake.duration,
+            }}
+          />
         ))}
-        <g transform="translate(790 244)">
-          <rect x="0" y="26" width="92" height="58" fill="#2e2620" />
-          <path d="M-14 32 L46 -16 L106 32Z" fill="#e9e2d5" />
-          <rect x="70" y="-12" width="14" height="30" fill="#4b2b27" />
-          <rect x="16" y="44" width="22" height="20" fill="#b98a4e" />
-          <rect x="56" y="46" width="21" height="38" fill="#7e2e29" />
-          {!reduce &&
-            [0, 1, 2].map((i) => (
-              <motion.circle
-                key={i}
-                cx="77"
-                r="9"
-                fill="#8d8a83"
-                initial={{ cy: -20, opacity: 0 }}
-                animate={{ cy: -110, cx: 112, opacity: [0, 0.3, 0] }}
-                transition={{ duration: 5, repeat: Infinity, delay: i * 1.65 }}
-              />
-            ))}
-        </g>
-        <path d="M0 326 C300 290 560 350 850 322 C1090 298 1270 340 1440 310 V360 H0Z" fill="#35332e" />
-      </svg>
+      </div>
+    </>
+  );
+}
+
+/* ---------- headline words rise out of a mask ---------- */
+
+const headline = { hidden: {}, show: { transition: { staggerChildren: 0.09 } } };
+const word = {
+  hidden: { y: "115%", rotate: 5 },
+  show: { y: "0%", rotate: 0, transition: { duration: 0.9, ease: EASE } },
+};
+
+function Word({ children, className = "" }) {
+  return (
+    <span className="-mb-[0.14em] inline-block overflow-hidden pb-[0.14em] align-bottom">
+      <motion.span variants={word} className={`inline-block origin-bottom-left ${className}`}>
+        {children}
+      </motion.span>
+    </span>
+  );
+}
+
+/* ---------- button that leans toward the cursor ---------- */
+
+function Magnetic({ children }) {
+  const reduce = useReducedMotion();
+  const x = useSpring(0, { stiffness: 220, damping: 14 });
+  const y = useSpring(0, { stiffness: 220, damping: 14 });
+
+  const move = (e) => {
+    if (reduce || e.pointerType !== "mouse") return;
+    const r = e.currentTarget.getBoundingClientRect();
+    x.set((e.clientX - r.left - r.width / 2) * 0.18);
+    y.set((e.clientY - r.top - r.height / 2) * 0.3);
+  };
+  const reset = () => {
+    x.set(0);
+    y.set(0);
+  };
+
+  return (
+    <div onPointerMove={move} onPointerLeave={reset}>
+      <motion.div style={{ x, y }} whileTap={{ scale: 0.96 }}>
+        {children}
+      </motion.div>
     </div>
   );
 }
 
-const JOKES = [
-  "i asked santa to fix my bug. he said works on his sleigh.",
-  "i've had a memory leak since november. i'm getting shorter.",
-  "my code froze. finally, something we have in common.",
-  "git commit -m 'final snowman v2 REAL final'",
-  "deploying on dec 24. what could go wrong.",
-  "i'm 98% water and 2% stack overflow.",
-  "please stop clicking me. i have no error handling.",
-  "undefined is not a carrot.",
-];
-
-function Snowman() {
-  const [i, setI] = useState(-1);
-  return (
-    <div className="absolute bottom-64 left-5 z-10 sm:bottom-4 sm:left-[43%] lg:left-[47%]">
-      <AnimatePresence mode="wait">
-        <motion.p
-          key={i}
-          initial={{ opacity: 0, y: 8, rotate: -2 }}
-          animate={{ opacity: 1, y: 0, rotate: -2 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.25 }}
-          aria-live="polite"
-          className={`pointer-events-none absolute bottom-full left-10 mb-1 w-[190px] rounded-2xl rounded-bl-sm bg-[#f3ece0] px-3.5 py-2 text-[19px] leading-[1.05] text-[#1d1a16] ${HAND}`}
-        >
-          {i < 0 ? "psst. poke me." : JOKES[i % JOKES.length]}
-        </motion.p>
-      </AnimatePresence>
-      <motion.button
-        type="button"
-        aria-label="Poke the snowman"
-        onClick={() => setI((v) => v + 1)}
-        whileHover={{ rotate: [0, -5, 5, -3, 0] }}
-        whileTap={{ scaleY: 0.82, scaleX: 1.14 }}
-        style={{ originY: 1 }}
-        className="block cursor-pointer"
-      >
-        <svg viewBox="0 0 120 170" className="h-[124px] w-[88px]">
-          <path d="M34 94 L4 66 M15 76 L5 82 M86 94 L116 64 M105 75 L117 80" stroke="#6b5443" strokeWidth="3.5" strokeLinecap="round" />
-          <circle cx="60" cy="126" r="42" fill="#e9e2d5" />
-          <circle cx="60" cy="61" r="31" fill="#f3ece0" />
-          <path d="M32 82 Q60 100 88 82 L89 94 Q60 111 31 94Z M76 96 L90 130 L74 134 L66 100Z" fill="#a83a31" />
-          <path d="M28 40 H92 V32 H80 V0 H40 V32 H28Z" fill="#26231f" />
-          <rect x="40" y="23" width="40" height="9" fill="#a83a31" />
-          <circle cx="49" cy="55" r="4" fill="#1d1a16" />
-          <circle cx="71" cy="55" r="4" fill="#1d1a16" />
-          <path d="M59 64 L99 73 L59 76Z" fill="#e58b32" />
-          <path d="M45 80 Q58 89 72 82" stroke="#1d1a16" strokeWidth="2.5" fill="none" strokeLinecap="round" />
-          <circle cx="56" cy="121" r="4" fill="#1d1a16" />
-          <circle cx="56" cy="140" r="4" fill="#1d1a16" />
-        </svg>
-      </motion.button>
-    </div>
-  );
-}
-
-function SnowCap({ className }) {
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 300 26"
-      preserveAspectRatio="none"
-      className={`pointer-events-none absolute z-10 ${className}`}
-    >
-      <path
-        d="M2 12 C10 2 40 1 70 4 C110 -1 150 6 190 2 C230 -1 285 0 298 11 C301 17 294 18 288 14 C270 10 258 11 246 13 C241 25 231 25 227 13 C190 9 150 14 116 11 C111 22 102 22 98 11 C70 9 45 14 28 11 C24 19 16 19 13 12 C8 16 0 19 2 12Z"
-        fill="#f3ece0"
-      />
-    </svg>
-  );
-}
+const CTA =
+  "group relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-[#ffb454] px-8 py-4 text-sm font-semibold text-[#1d1a16] transition-colors duration-500 hover:bg-[#ffc272] sm:w-auto";
+const SHINE =
+  "pointer-events-none absolute inset-y-0 -left-1/3 w-1/4 -skew-x-12 bg-white/40 blur-sm transition-[left] duration-700 group-hover:left-[120%]";
 
 export default function HeroSection() {
   const { user } = useSelector((state) => state.profile);
   const [snowing, setSnowing] = useState(true);
+  const [run, setRun] = useState(0);
+  const deskRef = useRef(null);
+
+  // warm light that trails the cursor
+  const mx = useSpring(-600, { stiffness: 90, damping: 20 });
+  const my = useSpring(-600, { stiffness: 90, damping: 20 });
+  const spotlight = useMotionTemplate`radial-gradient(520px circle at ${mx}px ${my}px, rgba(255,180,84,0.09), transparent 70%)`;
+  const follow = (e) => {
+    if (e.pointerType !== "mouse") return;
+    const r = e.currentTarget.getBoundingClientRect();
+    mx.set(e.clientX - r.left);
+    my.set(e.clientY - r.top);
+  };
+
+  // "Watch demo" replays the desk from the start
+  const replay = () => {
+    setRun((v) => v + 1);
+    deskRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
 
   return (
-    <section className="relative overflow-hidden bg-[#100f0d] px-5 pb-[27rem] pt-36 sm:px-8 sm:pb-64 lg:pb-60 lg:pt-44">
-      <WinterScene />
+    <MotionConfig reducedMotion="user">
+    <section
+      onPointerMove={follow}
+      className="relative overflow-hidden bg-[#100f0d] px-5 pb-52 pt-36 sm:px-8 sm:pb-56 lg:pt-44"
+    >
+      <motion.div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: spotlight }} />
       {snowing && <Snowfall />}
 
       <div
@@ -1231,7 +1242,7 @@ export default function HeroSection() {
         style={{ backgroundImage: GRAIN }}
       />
 
-      <div className="relative mx-auto grid max-w-7xl items-center gap-16 lg:grid-cols-[1.1fr_0.9fr] lg:gap-20">
+      <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-16 lg:grid-cols-[1.1fr_0.9fr] lg:gap-20">
         {/* left: words */}
         <motion.div variants={container} initial="hidden" animate="show" className="max-w-2xl">
           <motion.div variants={item} className="flex items-center gap-3">
@@ -1242,12 +1253,35 @@ export default function HeroSection() {
           </motion.div>
 
           <motion.h1
-            variants={item}
+            variants={headline}
             className={`mt-7 text-5xl font-semibold leading-[1.02] tracking-tight text-[#f3ece0] sm:text-6xl lg:text-[5.25rem] ${display}`}
           >
-            Learn by building
+            <Word>Learn</Word> <Word>by</Word> <Word>building</Word>
             <br />
-            <span className="text-[#ffb454]">real</span> things<span className="text-[#c2463b]">.</span>
+            <span className="relative inline-block">
+              <Word className="text-[#ffb454]">real</Word>
+              <svg
+                aria-hidden
+                viewBox="0 0 100 12"
+                preserveAspectRatio="none"
+                className="absolute -bottom-2 left-0 h-3 w-full overflow-visible"
+                fill="none"
+              >
+                <motion.path
+                  d="M2 9 C 30 2, 68 2, 98 7"
+                  stroke="#ffb454"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                  initial={{ opacity: 0, pathLength: 0 }}
+                  animate={{ opacity: 1, pathLength: 1 }}
+                  transition={{ duration: 0.7, ease: EASE, delay: 1.1 }}
+                />
+              </svg>
+            </span>{" "}
+            <Word>
+              things<span className="text-[#c2463b]">.</span>
+            </Word>
           </motion.h1>
 
           <motion.p variants={item} className="mt-7 max-w-lg text-lg leading-relaxed text-zinc-400">
@@ -1256,70 +1290,69 @@ export default function HeroSection() {
           </motion.p>
 
           <motion.div variants={item} className="mt-10 flex flex-col gap-4 sm:flex-row sm:items-center">
-            {user?.accountType == "Instructor" ? (
-              <NavLink to="/dashboard/my-courses">
-                <button className="group flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#ffb454] px-8 py-4 text-sm font-semibold text-[#1d1a16] transition-all duration-500 hover:bg-[#ffc272] active:scale-[0.98] sm:w-auto">
-                  Your Courses
-                  <HiArrowRight className="h-4 w-4 transition-transform duration-500 group-hover:translate-x-1" />
-                </button>
+            <Magnetic>
+              <NavLink
+                to={user?.accountType === "Instructor" ? "/dashboard/my-courses" : "/catalogue"}
+                className={CTA}
+              >
+                <span aria-hidden className={SHINE} />
+                {user?.accountType === "Instructor" ? "Your Courses" : "Explore Catalogue"}
+                <HiArrowRight className="h-4 w-4 transition-transform duration-500 group-hover:translate-x-1" />
+              </NavLink>
+            </Magnetic>
+            {user ? (
+              <NavLink
+                to={
+                  user.accountType === "Student"
+                    ? "/dashboard/enrolled-courses"
+                    : "/dashboard/instructor"
+                }
+                className="group flex w-full items-center justify-center gap-2.5 rounded-full px-6 py-4 text-sm text-zinc-300 transition-colors duration-500 hover:text-[#ffb454] sm:w-auto"
+              >
+                <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 transition-colors duration-500 group-hover:border-[#ffb454]/60">
+                  <HiArrowRight className="h-3.5 w-3.5" />
+                </span>
+                Dashboard
               </NavLink>
             ) : (
-              <NavLink to="/catalogue">
-                <button className="group flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#ffb454] px-8 py-4 text-sm font-semibold text-[#1d1a16] transition-all duration-500 hover:bg-[#ffc272] active:scale-[0.98] sm:w-auto">
-                  Explore Catalogue
-                  <HiArrowRight className="h-4 w-4 transition-transform duration-500 group-hover:translate-x-1" />
-                </button>
-              </NavLink>
+              <button
+                type="button"
+                onClick={replay}
+                className="group flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-full px-6 py-4 text-sm text-zinc-300 transition-colors duration-500 hover:text-[#ffb454] sm:w-auto"
+              >
+                <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 transition-colors duration-500 group-hover:border-[#ffb454]/60">
+                  <HiPlay className="h-3.5 w-3.5 translate-x-px" />
+                </span>
+                Watch demo
+              </button>
             )}
-     {user ? (
-  <NavLink
-    to={
-      user.accountType === "Student"
-        ? "/dashboard/enrolled-courses"
-        : "/dashboard/instructor"
-    }
-    className="group flex w-full items-center justify-center gap-2.5 rounded-full px-6 py-4 text-sm text-zinc-300 transition-colors duration-500 hover:text-[#ffb454] sm:w-auto"
-  >
-    <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 transition-colors duration-500 group-hover:border-[#ffb454]/60">
-      <HiArrowRight className="h-3.5 w-3.5" />
-    </span>
-    Dashboard
-  </NavLink>
-) : (
-  <button className="group flex w-full items-center justify-center gap-2.5 rounded-full px-6 py-4 text-sm text-zinc-300 transition-colors duration-500 hover:text-[#ffb454] sm:w-auto">
-    <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 transition-colors duration-500 group-hover:border-[#ffb454]/60">
-      <HiPlay className="h-3.5 w-3.5 translate-x-px" />
-    </span>
-    Watch demo
-  </button>
-)}
           </motion.div>
 
           <motion.dl
-            variants={item}
+            variants={container}
             className="mt-16 grid grid-cols-1 gap-6 border-t border-white/[0.07] pt-8 sm:grid-cols-3"
           >
             {FACTS.map(([title, text]) => (
-              <div key={title}>
+              <motion.div key={title} variants={item} whileHover={{ y: -4 }}>
                 <dt className={`text-[15px] font-medium text-[#f3ece0] ${display}`}>{title}</dt>
                 <dd className="mt-1.5 text-sm leading-relaxed text-zinc-500">{text}</dd>
-              </div>
+              </motion.div>
             ))}
           </motion.dl>
         </motion.div>
 
-        {/* right: the build desk */}
+     
         <motion.div
+          ref={deskRef}
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 1.1, ease: EASE, delay: 0.4 }}
           className="px-2 -mt-4 lg:-mt-28"
         >
-          <BuildStage />
+          <BuildStage key={run} />
         </motion.div>
       </div>
 
-      <Snowman />
       <button
         type="button"
         aria-pressed={snowing}
@@ -1331,5 +1364,6 @@ export default function HeroSection() {
       </button>
       <Signature />
     </section>
+    </MotionConfig>
   );
 }
